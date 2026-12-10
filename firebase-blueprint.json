@@ -1,0 +1,430 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Private student or admin profile with enrollment status and personal task completion tracking.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 100,
+          "description": "Verified real full name of the user."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 120,
+          "description": "Verified Google account email address."
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 25,
+          "description": "Validated phone number (Egypt mobile or international E.164)."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["student", "admin"],
+          "description": "RBAC role. Students cannot self-assign admin."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "suspended"],
+          "description": "Account access status."
+        },
+        "requestedTrackId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Primary track requested by the user."
+        },
+        "approvedTracks": {
+          "type": "array",
+          "description": "Bounded list (max 20) of unlocked track IDs."
+        },
+        "completedTaskIds": {
+          "type": "array",
+          "description": "Bounded list (max 100) of task IDs marked complete by the user."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when account profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest profile or progress update."
+        }
+      },
+      "required": [
+        "uid",
+        "fullName",
+        "email",
+        "phone",
+        "role",
+        "status",
+        "requestedTrackId",
+        "approvedTracks",
+        "completedTaskIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Track": {
+      "title": "Track",
+      "description": "Engineering track definition displayed on the public catalog and student dashboards.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "order": {
+          "type": "number"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "subtitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "description": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 600
+        },
+        "color": {
+          "type": "string",
+          "enum": ["cyan", "indigo", "emerald", "rose", "amber"]
+        },
+        "icon": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "techStack": {
+          "type": "array",
+          "description": "Bounded list (max 12) of technology labels."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "order",
+        "title",
+        "subtitle",
+        "description",
+        "color",
+        "icon",
+        "active",
+        "techStack",
+        "updatedAt"
+      ]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "Real-world engineering project brief stored in the tasks database.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "trackId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "order": {
+          "type": "number"
+        },
+        "week": {
+          "type": "number"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140
+        },
+        "companyScenario": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1200
+        },
+        "deliverables": {
+          "type": "array",
+          "description": "Bounded list (max 15) of deliverable items."
+        },
+        "objectives": {
+          "type": "array",
+          "description": "Bounded list (max 15) of technical objectives."
+        },
+        "steps": {
+          "type": "array",
+          "description": "Bounded list (max 15) of roadmap steps."
+        },
+        "techStack": {
+          "type": "array",
+          "description": "Bounded list (max 12) of technology stack items."
+        },
+        "difficulty": {
+          "type": "string",
+          "enum": ["Intermediate", "Advanced", "Senior"]
+        },
+        "estimatedHours": {
+          "type": "number"
+        },
+        "dataSourceName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "dataSourceUrl": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 400
+        },
+        "customPdfUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 400
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "trackId",
+        "order",
+        "week",
+        "title",
+        "companyScenario",
+        "deliverables",
+        "objectives",
+        "steps",
+        "techStack",
+        "difficulty",
+        "estimatedHours",
+        "dataSourceName",
+        "dataSourceUrl",
+        "customPdfUrl",
+        "updatedAt"
+      ]
+    },
+    "Submission": {
+      "title": "Submission",
+      "description": "Student project submission linked to a specific task and reviewed by mentors.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "userEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 120
+        },
+        "trackId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "trackTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "taskId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "taskOrder": {
+          "type": "number"
+        },
+        "taskTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "githubUrl": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 300
+        },
+        "demoUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "revision"]
+        },
+        "adminFeedback": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "userName",
+        "userEmail",
+        "trackId",
+        "trackTitle",
+        "taskId",
+        "taskOrder",
+        "taskTitle",
+        "githubUrl",
+        "demoUrl",
+        "notes",
+        "status",
+        "adminFeedback",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PlatformSettings": {
+      "title": "PlatformSettings",
+      "description": "Public non-secret platform configuration managed by admins.",
+      "type": "object",
+      "properties": {
+        "autoApproveNewUsers": {
+          "type": "boolean"
+        },
+        "platformAnnouncement": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["autoApproveNewUsers", "platformAnnouncement", "updatedAt"]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Document granting admin role to a verified Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 120
+        },
+        "addedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "addedAt"]
+    },
+    "CatalogSeedMeta": {
+      "title": "CatalogSeedMeta",
+      "description": "Sentinel document recording that the default 7 tracks and 56 tasks were published to Firestore.",
+      "type": "object",
+      "properties": {
+        "seeded": {
+          "type": "boolean"
+        },
+        "trackCount": {
+          "type": "number"
+        },
+        "taskCount": {
+          "type": "number"
+        },
+        "seededAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["seeded", "trackCount", "taskCount", "seededAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Private user profiles and personal task progress."
+    },
+    "/tracks/{trackId}": {
+      "schema": { "$ref": "#/entities/Track" },
+      "description": "Engineering tracks catalog."
+    },
+    "/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/Task" },
+      "description": "Real-world engineering tasks and project briefs database."
+    },
+    "/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/Submission" },
+      "description": "Student project submissions and mentor feedback."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PlatformSettings" },
+      "description": "Platform configuration document (settings/config)."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Verified admin membership registry."
+    },
+    "/meta/{docId}": {
+      "schema": { "$ref": "#/entities/CatalogSeedMeta" },
+      "description": "One-time catalog seed sentinel (meta/catalog_seed)."
+    }
+  }
+}

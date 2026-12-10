@@ -1,0 +1,6 @@
+{
+  "name": "DoTrack — Real-World Engineering Projects",
+  "description": "Real-world engineering tracks, 56 production project briefs, personal student dashboards, and live Firestore task database.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

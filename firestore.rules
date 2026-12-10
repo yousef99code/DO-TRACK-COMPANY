@@ -1,0 +1,401 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // HARDENED GLOBAL PRIMITIVES
+    // =========================================================================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'yousefmadin7@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isBoundedStringList(arr, maxLen) {
+      return arr is list
+        && arr.size() <= maxLen
+        && (arr.size() == 0 || arr[0] is string);
+    }
+
+    function isValidAutoApproveCreate(data) {
+      let cfgPath = /databases/$(database)/documents/settings/config;
+      let autoOn = !exists(cfgPath) || get(cfgPath).data.autoApproveNewUsers == true;
+      return (data.status == 'pending' && data.approvedTracks.size() == 0)
+        || (autoOn
+            && data.status == 'approved'
+            && data.approvedTracks.size() == 1
+            && data.approvedTracks[0] == data.requestedTrackId);
+    }
+
+    // =========================================================================
+    // VALIDATION BLUEPRINTS (ANTI-UPDATE-GAP)
+    // =========================================================================
+    function isValidUser(data) {
+      return data.keys().hasAll([
+          'uid', 'fullName', 'email', 'phone', 'role', 'status',
+          'requestedTrackId', 'approvedTracks', 'completedTaskIds',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'fullName', 'email', 'phone', 'role', 'status',
+          'requestedTrackId', 'approvedTracks', 'completedTaskIds',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.fullName is string && data.fullName.size() >= 3 && data.fullName.size() <= 100
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && data.phone is string && data.phone.size() >= 8 && data.phone.size() <= 25
+        && data.role in ['student', 'admin']
+        && data.status in ['pending', 'approved', 'suspended']
+        && isValidId(data.requestedTrackId)
+        && isBoundedStringList(data.approvedTracks, 20)
+        && isBoundedStringList(data.completedTaskIds, 100)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTrack(data) {
+      return data.keys().hasAll([
+          'id', 'order', 'title', 'subtitle', 'description',
+          'color', 'icon', 'active', 'techStack', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'order', 'title', 'subtitle', 'description',
+          'color', 'icon', 'active', 'techStack', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.order is number && data.order >= 1 && data.order <= 200
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 100
+        && data.subtitle is string && data.subtitle.size() >= 2 && data.subtitle.size() <= 140
+        && data.description is string && data.description.size() >= 5 && data.description.size() <= 600
+        && data.color in ['cyan', 'indigo', 'emerald', 'rose', 'amber']
+        && data.icon is string && data.icon.size() >= 2 && data.icon.size() <= 40
+        && data.active is bool
+        && isBoundedStringList(data.techStack, 12)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll([
+          'id', 'trackId', 'order', 'week', 'title', 'companyScenario',
+          'deliverables', 'objectives', 'steps', 'techStack',
+          'difficulty', 'estimatedHours', 'dataSourceName', 'dataSourceUrl',
+          'customPdfUrl', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'trackId', 'order', 'week', 'title', 'companyScenario',
+          'deliverables', 'objectives', 'steps', 'techStack',
+          'difficulty', 'estimatedHours', 'dataSourceName', 'dataSourceUrl',
+          'customPdfUrl', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.trackId)
+        && data.order is number && data.order >= 1 && data.order <= 100
+        && data.week is number && data.week >= 1 && data.week <= 12
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 140
+        && data.companyScenario is string && data.companyScenario.size() >= 5 && data.companyScenario.size() <= 1200
+        && isBoundedStringList(data.deliverables, 15)
+        && isBoundedStringList(data.objectives, 15)
+        && isBoundedStringList(data.steps, 15)
+        && isBoundedStringList(data.techStack, 12)
+        && data.difficulty in ['Intermediate', 'Advanced', 'Senior']
+        && data.estimatedHours is number && data.estimatedHours >= 1 && data.estimatedHours <= 200
+        && data.dataSourceName is string && data.dataSourceName.size() >= 2 && data.dataSourceName.size() <= 140
+        && data.dataSourceUrl is string && data.dataSourceUrl.size() >= 5 && data.dataSourceUrl.size() <= 400
+        && data.customPdfUrl is string && data.customPdfUrl.size() <= 400
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSubmission(data) {
+      return data.keys().hasAll([
+          'userId', 'userName', 'userEmail', 'trackId', 'trackTitle',
+          'taskId', 'taskOrder', 'taskTitle', 'githubUrl', 'demoUrl',
+          'notes', 'status', 'adminFeedback', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'userName', 'userEmail', 'trackId', 'trackTitle',
+          'taskId', 'taskOrder', 'taskTitle', 'githubUrl', 'demoUrl',
+          'notes', 'status', 'adminFeedback', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && data.userName is string && data.userName.size() >= 2 && data.userName.size() <= 100
+        && data.userEmail is string && data.userEmail.size() >= 5 && data.userEmail.size() <= 120
+        && isValidId(data.trackId)
+        && data.trackTitle is string && data.trackTitle.size() >= 2 && data.trackTitle.size() <= 100
+        && isValidId(data.taskId)
+        && data.taskOrder is number && data.taskOrder >= 1 && data.taskOrder <= 100
+        && data.taskTitle is string && data.taskTitle.size() >= 2 && data.taskTitle.size() <= 140
+        && data.githubUrl is string && data.githubUrl.size() >= 10 && data.githubUrl.size() <= 300
+        && data.demoUrl is string && data.demoUrl.size() <= 300
+        && data.notes is string && data.notes.size() <= 1500
+        && data.status in ['pending', 'approved', 'revision']
+        && data.adminFeedback is string && data.adminFeedback.size() <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll(['autoApproveNewUsers', 'platformAnnouncement', 'updatedAt'])
+        && data.keys().hasOnly(['autoApproveNewUsers', 'platformAnnouncement', 'updatedAt'])
+        && data.autoApproveNewUsers is bool
+        && data.platformAnnouncement is string && data.platformAnnouncement.size() <= 300
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminMember(data) {
+      return data.keys().hasAll(['email', 'addedAt'])
+        && data.keys().hasOnly(['email', 'addedAt'])
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && data.addedAt is timestamp;
+    }
+
+    function isValidSeedMeta(data) {
+      return data.keys().hasAll(['seeded', 'trackCount', 'taskCount', 'seededAt'])
+        && data.keys().hasOnly(['seeded', 'trackCount', 'taskCount', 'seededAt'])
+        && data.seeded is bool
+        && data.trackCount is number && data.trackCount >= 0 && data.trackCount <= 200
+        && data.taskCount is number && data.taskCount >= 0 && data.taskCount <= 2000
+        && data.seededAt is timestamp;
+    }
+
+    // =========================================================================
+    // COLLECTION RULES
+    // =========================================================================
+
+    // 1. USERS (Strict PII Isolation)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().completedTaskIds.size() == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isBootstrapAdmin() && incoming().role == 'admin' && incoming().status == 'approved')
+          || (incoming().role == 'student' && isValidAutoApproveCreate(incoming()))
+        );
+
+      allow update: if isValidId(userId)
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'phone', 'status', 'approvedTracks', 'requestedTrackId', 'completedTaskIds', 'updatedAt'
+            ])
+          )
+          || (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().status == existing().status
+            && incoming().approvedTracks == existing().approvedTracks
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'phone', 'requestedTrackId', 'updatedAt'
+            ])
+          )
+          || (
+            isOwner(userId)
+            && existing().status == 'approved'
+            && incoming().role == existing().role
+            && incoming().status == existing().status
+            && incoming().approvedTracks == existing().approvedTracks
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'completedTaskIds', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // 2. TRACKS (Public Engineering Catalog, Admin-Managed)
+    match /tracks/{trackId} {
+      allow get: if isValidId(trackId);
+      allow list: if true;
+      allow create: if isValidId(trackId)
+        && isAdmin()
+        && isValidTrack(incoming())
+        && incoming().id == trackId
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(trackId)
+        && isAdmin()
+        && isValidTrack(incoming())
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'order', 'title', 'subtitle', 'description', 'color', 'icon', 'active', 'techStack', 'updatedAt'
+        ]);
+      allow delete: if isValidId(trackId) && isAdmin();
+    }
+
+    // 3. TASKS (Core 56+ Tasks Database, Admin-Managed)
+    match /tasks/{taskId} {
+      allow get: if isValidId(taskId);
+      allow list: if true;
+      allow create: if isValidId(taskId)
+        && isAdmin()
+        && isValidTask(incoming())
+        && incoming().id == taskId
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(taskId)
+        && isAdmin()
+        && isValidTask(incoming())
+        && incoming().id == existing().id
+        && incoming().trackId == existing().trackId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'order', 'week', 'title', 'companyScenario', 'deliverables',
+          'objectives', 'steps', 'techStack', 'difficulty', 'estimatedHours',
+          'dataSourceName', 'dataSourceUrl', 'customPdfUrl', 'updatedAt'
+        ]);
+      allow delete: if isValidId(taskId) && isAdmin();
+    }
+
+    // 4. SUBMISSIONS (Enrollment-Gated Student Projects & Mentor Feedback)
+    match /submissions/{submissionId} {
+      allow get: if isValidId(submissionId) && (
+        isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.userId == request.auth.uid);
+
+      allow create: if isValidId(submissionId)
+        && isVerifiedUser()
+        && isValidSubmission(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().userEmail == request.auth.token.email
+        && incoming().status == 'pending'
+        && incoming().adminFeedback == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'approved'
+        && (
+          isAdmin()
+          || incoming().trackId in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.approvedTracks
+        );
+
+      allow update: if isValidId(submissionId)
+        && isValidSubmission(incoming())
+        && incoming().userId == existing().userId
+        && incoming().userEmail == existing().userEmail
+        && incoming().trackId == existing().trackId
+        && incoming().taskId == existing().taskId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'adminFeedback', 'updatedAt'
+            ])
+          )
+          || (
+            isVerifiedUser()
+            && existing().userId == request.auth.uid
+            && existing().status != 'approved'
+            && incoming().status == 'pending'
+            && incoming().adminFeedback == existing().adminFeedback
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'githubUrl', 'demoUrl', 'notes', 'status', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(submissionId) && isAdmin();
+    }
+
+    // 5. SETTINGS (Public Non-Secret Config, Admin-Managed)
+    match /settings/{settingId} {
+      allow get: if settingId == 'config';
+      allow list: if isAdmin();
+      allow create: if settingId == 'config'
+        && isAdmin()
+        && isValidSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if settingId == 'config'
+        && isAdmin()
+        && isValidSettings(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'autoApproveNewUsers', 'platformAnnouncement', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // 6. ADMINS (Verified Admin Registry)
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(adminUid)
+        && isAdmin()
+        && isValidAdminMember(incoming())
+        && incoming().addedAt == request.time;
+      allow update: if isValidId(adminUid)
+        && isAdmin()
+        && isValidAdminMember(incoming())
+        && incoming().addedAt == existing().addedAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email']);
+      allow delete: if isValidId(adminUid) && isAdmin();
+    }
+
+    // 7. META (Catalog Seed Sentinel)
+    match /meta/{docId} {
+      allow get: if docId == 'catalog_seed';
+      allow list: if false;
+      allow create: if docId == 'catalog_seed'
+        && isAdmin()
+        && isValidSeedMeta(incoming())
+        && incoming().seededAt == request.time;
+      allow update: if docId == 'catalog_seed'
+        && isAdmin()
+        && isValidSeedMeta(incoming())
+        && incoming().seededAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'seeded', 'trackCount', 'taskCount', 'seededAt'
+        ]);
+      allow delete: if false;
+    }
+  }
+}
