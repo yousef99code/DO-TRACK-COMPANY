@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { User as FirebaseAuthUser } from 'firebase/auth';
-import { CheckCircle2, ShieldCheck, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ShieldCheck, X } from 'lucide-react';
 import type { Track } from '../types/dotrack';
-import { checkRealName, checkRealPhone } from '../utils/validation';
+import { checkRealName, checkRealPhone, normalizePhoneInput } from '../utils/validation';
 
 interface AuthOnboardingModalProps {
   open: boolean;
@@ -12,6 +12,7 @@ interface AuthOnboardingModalProps {
   initialTrackId: string;
   autoApproveNewUsers: boolean;
   authLoading: boolean;
+  authError: string;
   onClose: () => void;
   onGoogleSignIn: () => Promise<void>;
   onCompleteProfile: (data: {
@@ -30,6 +31,7 @@ export function AuthOnboardingModal({
   initialTrackId,
   autoApproveNewUsers,
   authLoading,
+  authError,
   onClose,
   onGoogleSignIn,
   onCompleteProfile,
@@ -78,7 +80,9 @@ export function AuthOnboardingModal({
     setErrorMsg('');
 
     if (!nameValidation.ok || !phoneValidation.ok) {
-      setErrorMsg('Please enter a valid real full name and phone number.');
+      setErrorMsg(
+        !nameValidation.ok ? nameValidation.msg : phoneValidation.msg,
+      );
       return;
     }
 
@@ -86,11 +90,18 @@ export function AuthOnboardingModal({
     try {
       await onCompleteProfile({
         fullName: fullName.trim().replace(/\s+/g, ' '),
-        phone: phone.trim().replace(/[\s\-()]/g, ''),
+        phone: normalizePhoneInput(phone),
         requestedTrackId,
       });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Registration failed. Please try again.');
+      const raw = err instanceof Error ? err.message : '';
+      if (raw.includes('permission-denied') || raw.includes('Missing or insufficient permissions')) {
+        setErrorMsg(
+          'Could not save your profile right now due to account permissions. Please sign out and sign in again with a verified Google account.',
+        );
+      } else {
+        setErrorMsg('Registration could not be completed. Please check your connection and try again.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -136,6 +147,16 @@ export function AuthOnboardingModal({
             >
               <span>{authLoading ? 'Connecting to Google...' : 'Continue with Google'}</span>
             </button>
+
+            {authError && (
+              <div
+                role="alert"
+                className="mt-4 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300 flex items-start gap-2.5 leading-relaxed"
+              >
+                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                <span>{authError}</span>
+              </div>
+            )}
 
             <div className="mt-6 pt-5 border-t border-white/[0.08] space-y-2 text-xs text-slate-400">
               <p className="flex items-center gap-2">
@@ -201,14 +222,14 @@ export function AuthOnboardingModal({
                 >
                   {touchedName
                     ? nameValidation.msg
-                    : 'First and last name required (real letters only)'}
+                    : 'Enter your name in English or Arabic'}
                 </p>
               </div>
 
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label htmlFor="reg-phone" className="text-xs font-bold text-slate-300">
-                    Real Phone Number
+                    Phone Number
                   </label>
                   {touchedPhone && (
                     <span
@@ -243,7 +264,7 @@ export function AuthOnboardingModal({
                 >
                   {touchedPhone
                     ? phoneValidation.msg
-                    : 'Valid Egypt mobile (010/011/012/015) or international +E.164'}
+                    : 'Any valid local or international phone number (7–20 digits)'}
                 </p>
               </div>
 

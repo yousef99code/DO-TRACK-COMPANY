@@ -75,9 +75,9 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ])
         && isValidId(data.uid)
-        && data.fullName is string && data.fullName.size() >= 3 && data.fullName.size() <= 100
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
         && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
-        && data.phone is string && data.phone.size() >= 8 && data.phone.size() <= 25
+        && data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 25
         && data.role in ['student', 'admin']
         && data.status in ['pending', 'approved', 'suspended']
         && isValidId(data.requestedTrackId)

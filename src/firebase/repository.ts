@@ -25,7 +25,7 @@ import type {
   Track,
   UserProfile,
 } from '../types/dotrack';
-import { clampString, clampStringList, sanitizeId } from '../utils/validation';
+import { clampString, clampStringList, normalizePhoneInput, sanitizeId } from '../utils/validation';
 import { BOOTSTRAP_ADMIN_EMAIL, db, handleFirestoreError, OperationType } from './config';
 
 // ============================================================================
@@ -78,6 +78,29 @@ export async function fetchPlatformSettings(): Promise<PlatformSettings> {
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, 'settings/config');
   }
+}
+
+export function subscribePlatformSettings(
+  onData: (settings: PlatformSettings) => void,
+): Unsubscribe {
+  return onSnapshot(
+    doc(db, 'settings', 'config'),
+    (snap) => {
+      if (snap.exists()) {
+        const data = snap.data() as Partial<PlatformSettings>;
+        onData({
+          autoApproveNewUsers: data.autoApproveNewUsers ?? true,
+          platformAnnouncement: data.platformAnnouncement ?? '',
+          updatedAt: data.updatedAt,
+        });
+      } else {
+        onData({ autoApproveNewUsers: true, platformAnnouncement: '' });
+      }
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.GET, 'settings/config');
+    },
+  );
 }
 
 export async function fetchCatalogSeedMeta(): Promise<CatalogSeedMeta | null> {
@@ -135,18 +158,35 @@ export async function createUserProfile(input: {
   autoApproveNewUsers: boolean;
   isBootstrapAdmin: boolean;
   allTrackIds: string[];
-}): Promise<void> {
+}): Promise<{ autoApproved: boolean }> {
   const path = `users/${input.uid}`;
-  const requestedTrackId = sanitizeId(input.requestedTrackId);
+  const requestedTrackId = sanitizeId(input.requestedTrackId || 'data-analysis');
   const isAdminUser = input.isBootstrapAdmin;
+
+  // Read the authoritative settings/config right before creating the user profile
+  // so client status & approvedTracks always agree with Firestore rules.
+  let liveAutoApprove = input.autoApproveNewUsers;
+  if (!isAdminUser) {
+    try {
+      const cfg = await fetchPlatformSettings();
+      liveAutoApprove = cfg.autoApproveNewUsers;
+    } catch {
+      liveAutoApprove = input.autoApproveNewUsers;
+    }
+  }
+
   const approvedTracks = isAdminUser
-    ? clampStringList(input.allTrackIds, 20, 128)
-    : input.autoApproveNewUsers
+    ? clampStringList(
+        input.allTrackIds.length > 0 ? input.allTrackIds : [requestedTrackId],
+        20,
+        128,
+      )
+    : liveAutoApprove
       ? [requestedTrackId]
       : [];
   const status: AccountStatus = isAdminUser
     ? 'approved'
-    : input.autoApproveNewUsers
+    : liveAutoApprove
       ? 'approved'
       : 'pending';
 
@@ -155,7 +195,7 @@ export async function createUserProfile(input: {
       uid: input.uid,
       fullName: clampString(input.fullName, 100),
       email: clampString(input.email, 120),
-      phone: clampString(input.phone, 25),
+      phone: clampString(normalizePhoneInput(input.phone), 25),
       role: isAdminUser ? 'admin' : 'student',
       status,
       requestedTrackId,
@@ -164,6 +204,7 @@ export async function createUserProfile(input: {
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    return { autoApproved: isAdminUser || liveAutoApprove };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }

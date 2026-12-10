@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { computeTrackProgress } from '../data/catalog';
 import type { Submission, TaskItem, Track, UserProfile } from '../types/dotrack';
-import { checkRealName, checkRealPhone } from '../utils/validation';
+import { checkRealName, checkRealPhone, normalizePhoneInput } from '../utils/validation';
 import { getTrackAccentStyles, TrackIcon } from './TrackIcon';
 
 interface DashboardViewProps {
@@ -85,7 +85,7 @@ export function DashboardView({
     try {
       await onUpdateProfile({
         fullName: fullName.trim().replace(/\s+/g, ' '),
-        phone: phone.trim().replace(/[\s\-()]/g, ''),
+        phone: normalizePhoneInput(phone),
         requestedTrackId,
       });
       setEditingProfile(false);

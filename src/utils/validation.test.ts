@@ -9,37 +9,37 @@ import {
   sanitizeId,
 } from './validation';
 
-test('checkRealName accepts valid English and Arabic full names', () => {
+test('checkRealName accepts valid English, Arabic, single-word, and dotted names', () => {
   assert.equal(checkRealName('Yousef Madin').ok, true);
-  assert.equal(checkRealName('Ahmed Mohamed Ali').ok, true);
+  assert.equal(checkRealName('Yousef').ok, true);
+  assert.equal(checkRealName('Dr. Ahmed Ali').ok, true);
   assert.equal(checkRealName('يوسف مدين').ok, true);
+  assert.equal(checkRealName('أحمد').ok, true);
 });
 
-test('checkRealName rejects fake names, single words, digits, and keyboard patterns', () => {
-  assert.equal(checkRealName('Ahmed').ok, false);
-  assert.equal(checkRealName('test user').ok, false);
+test('checkRealName rejects empty names, digits, symbols, and spam repetitions', () => {
+  assert.equal(checkRealName('').ok, false);
+  assert.equal(checkRealName('A').ok, false);
   assert.equal(checkRealName('Ahmed 123').ok, false);
-  assert.equal(checkRealName('Aaaa Bbbb').ok, false);
-  assert.equal(checkRealName('Qwerty Asdf').ok, false);
+  assert.equal(checkRealName('Aaaaaa').ok, false);
 });
 
-test('checkRealPhone accepts valid Egypt mobile and international E.164 numbers', () => {
+test('checkRealPhone accepts Egypt, Gulf, 00-prefix, and international numbers', () => {
   const vodafone = checkRealPhone('01092837465');
   assert.equal(vodafone.ok, true);
   assert.equal(vodafone.badge, 'Vodafone EG');
 
-  const intl = checkRealPhone('+201192837465');
-  assert.equal(intl.ok, true);
-
-  const us = checkRealPhone('+14158927364');
-  assert.equal(us.ok, true);
+  assert.equal(checkRealPhone('+201192837465').ok, true);
+  assert.equal(checkRealPhone('00201012345678').ok, true);
+  assert.equal(checkRealPhone('0551234567').ok, true);
+  assert.equal(checkRealPhone('+1 415-892-7364').ok, true);
 });
 
-test('checkRealPhone blocks sequential, repeated, and malformed numbers', () => {
-  assert.equal(checkRealPhone('01012345678').ok, false);
-  assert.equal(checkRealPhone('01099999999').ok, false);
-  assert.equal(checkRealPhone('01912345678').ok, false);
+test('checkRealPhone blocks all-identical spam, non-digits, and too-short numbers', () => {
+  assert.equal(checkRealPhone('00000000000').ok, false);
+  assert.equal(checkRealPhone('99999999999').ok, false);
   assert.equal(checkRealPhone('12345').ok, false);
+  assert.equal(checkRealPhone('abc1234567').ok, false);
 });
 
 test('checkRealEmail blocks disposable domains and catches common typos', () => {

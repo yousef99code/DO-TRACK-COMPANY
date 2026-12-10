@@ -14,9 +14,9 @@
         },
         "fullName": {
           "type": "string",
-          "minLength": 3,
+          "minLength": 2,
           "maxLength": 100,
-          "description": "Verified real full name of the user."
+          "description": "Full name or display name of the user."
         },
         "email": {
           "type": "string",
@@ -27,9 +27,9 @@
         },
         "phone": {
           "type": "string",
-          "minLength": 8,
+          "minLength": 7,
           "maxLength": 25,
-          "description": "Validated phone number (Egypt mobile or international E.164)."
+          "description": "Validated local or international phone number."
         },
         "role": {
           "type": "string",

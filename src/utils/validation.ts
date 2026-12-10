@@ -61,76 +61,51 @@ const EMAIL_TYPOS: Record<string, string> = {
   'outllok.com': 'outlook.com',
 };
 
-const FAKE_NAME_WORDS = new Set([
-  'test',
-  'testing',
-  'user',
-  'admin',
-  'administrator',
-  'fake',
-  'name',
-  'fullname',
-  'abc',
-  'abcd',
-  'xyz',
-  'none',
-  'null',
-  'undefined',
-  'asdf',
-  'qwerty',
-  'zxcv',
-  'sample',
-  'demo',
-  'anonymous',
-  'guest',
-  'root',
-  'hello',
-  'world',
-  'john',
-  'doe',
-]);
-
 export function checkRealName(raw: string): ValidationResult {
   const val = raw.trim().replace(/\s+/g, ' ');
   if (!val) return { ok: false, msg: 'Full name is required.' };
-  if (val.length < 3 || val.length > 100) {
-    return { ok: false, msg: 'Full name must be between 3 and 100 characters.' };
+  if (val.length < 2 || val.length > 100) {
+    return { ok: false, msg: 'Name must be between 2 and 100 characters.' };
   }
-  if (!/^[A-Za-z\u0600-\u06FF\s-]+$/.test(val)) {
-    return { ok: false, msg: 'Letters only — numbers and symbols are blocked.' };
+  if (!/^[\p{L}\s.'-]+$/u.test(val)) {
+    return { ok: false, msg: 'Please use letters only (no numbers or special symbols).' };
   }
-  const words = val.split(' ').filter(Boolean);
-  if (words.length < 2) {
-    return { ok: false, msg: 'Enter at least First Name and Last Name.' };
+  const lettersOnly = val.replace(/[^\p{L}]/gu, '');
+  if (lettersOnly.length < 2) {
+    return { ok: false, msg: 'Enter at least 2 letters.' };
   }
-  for (const w of words) {
-    if (w.length < 2) {
-      return { ok: false, msg: 'Each name part must be at least 2 letters.' };
-    }
-    const low = w.toLowerCase();
-    if (FAKE_NAME_WORDS.has(low)) {
-      return { ok: false, msg: `"${w}" is not allowed. Enter your real name.` };
-    }
-    if (/(.)\1{2,}/.test(low)) {
-      return { ok: false, msg: 'Repeated characters detected. Enter a real name.' };
-    }
-    if (/(asdf|qwer|zxcv|hjkl|uiop|bnm)/.test(low)) {
-      return { ok: false, msg: 'Keyboard pattern detected. Enter a real name.' };
-    }
+  if (/(.)\1{4,}/u.test(lettersOnly.toLowerCase())) {
+    return { ok: false, msg: 'Repeated characters detected. Enter a valid name.' };
   }
-  return { ok: true, msg: 'Verified real name format', badge: 'Verified' };
+  return { ok: true, msg: 'Name looks good', badge: 'Valid' };
+}
+
+export function normalizePhoneInput(raw: string): string {
+  const stripped = raw.trim().replace(/[\s\-().]/g, '');
+  if (stripped.startsWith('00')) {
+    return `+${stripped.slice(2)}`;
+  }
+  return stripped;
 }
 
 export function checkRealPhone(raw: string): ValidationResult {
-  const cleaned = raw.trim().replace(/[\s\-()]/g, '');
+  const cleaned = normalizePhoneInput(raw);
   if (!cleaned) return { ok: false, msg: 'Phone number is required.' };
-  if (cleaned.length < 8 || cleaned.length > 25) {
-    return { ok: false, msg: 'Phone number length is out of valid range.' };
+  if (!/^\+?\d+$/.test(cleaned)) {
+    return { ok: false, msg: 'Phone number must contain digits only (optional leading +).' };
   }
 
-  let region = '';
-  let subscriber = '';
+  const digitsOnly = cleaned.replace(/\D/g, '');
+  if (digitsOnly.length < 7 || digitsOnly.length > 20 || cleaned.length > 25) {
+    return { ok: false, msg: 'Enter a valid phone number (7 to 20 digits).' };
+  }
 
+  // Block obvious all-identical spam like 00000000000 or 99999999999
+  if (/^(\d)\1+$/.test(digitsOnly)) {
+    return { ok: false, msg: 'Please enter a valid phone number.' };
+  }
+
+  let region = 'Valid Phone';
   if (/^(010|011|012|015)\d{8}$/.test(cleaned)) {
     const prefix = cleaned.slice(0, 3);
     const carriers: Record<string, string> = {
@@ -140,47 +115,13 @@ export function checkRealPhone(raw: string): ValidationResult {
       '015': 'WE EG',
     };
     region = carriers[prefix] || 'Egypt Mobile';
-    subscriber = cleaned.slice(3);
-  } else if (/^\+20(10|11|12|15)\d{8}$/.test(cleaned)) {
+  } else if (/^(\+?20)(10|11|12|15)\d{8}$/.test(cleaned)) {
     region = 'Egypt (+20)';
-    subscriber = cleaned.slice(5);
-  } else if (/^\+[1-9]\d{9,14}$/.test(cleaned)) {
-    region = 'International E.164';
-    subscriber = cleaned.slice(3);
-  } else {
-    return {
-      ok: false,
-      msg: 'Enter a valid Egypt mobile (010/011/012/015) or +E.164 number.',
-    };
+  } else if (cleaned.startsWith('+')) {
+    region = 'International';
   }
 
-  const digitsOnly = cleaned.replace(/\D/g, '');
-  const seqPatterns = [
-    '01234',
-    '12345',
-    '23456',
-    '34567',
-    '45678',
-    '56789',
-    '98765',
-    '87654',
-    '76543',
-    '65432',
-    '54321',
-    '43210',
-  ];
-  if (seqPatterns.some((seq) => digitsOnly.includes(seq))) {
-    return { ok: false, msg: 'Sequential dummy numbers (e.g. 12345) are blocked.' };
-  }
-  if (/(\d)\1{3,}/.test(subscriber)) {
-    return { ok: false, msg: 'Too many repeated consecutive digits.' };
-  }
-  const uniqueDigits = new Set(subscriber.split('')).size;
-  if (uniqueDigits < 4) {
-    return { ok: false, msg: 'Phone number looks fake (too few unique digits).' };
-  }
-
-  return { ok: true, msg: `Valid ${region} number`, badge: region };
+  return { ok: true, msg: `${region} verified`, badge: region };
 }
 
 export function checkRealEmail(raw: string): ValidationResult {

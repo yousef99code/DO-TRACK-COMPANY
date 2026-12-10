@@ -30,10 +30,10 @@ import {
   checkIsAdminInDb,
   createUserProfile,
   fetchCatalogSeedMeta,
-  fetchPlatformSettings,
   seedDefaultCatalogToFirestore,
   subscribeAllSubmissions,
   subscribeAllUsers,
+  subscribePlatformSettings,
   subscribeTasks,
   subscribeTracks,
   subscribeUserProfile,
@@ -64,6 +64,7 @@ export default function App() {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState('');
 
   // Firestore Catalog & Live Data
   const [dbTracks, setDbTracks] = useState<Track[]>([]);
@@ -145,9 +146,9 @@ export default function App() {
       markReady();
     });
 
-    void fetchPlatformSettings()
-      .then((cfg) => setSettings(cfg))
-      .catch(() => {});
+    const unsubSettings = subscribePlatformSettings((cfg) => {
+      setSettings(cfg);
+    });
 
     void fetchCatalogSeedMeta()
       .then((meta) => setSeedMeta(meta))
@@ -156,6 +157,7 @@ export default function App() {
     return () => {
       unsubTracks();
       unsubTasks();
+      unsubSettings();
     };
   }, []);
 
@@ -274,18 +276,42 @@ export default function App() {
   // Handlers
   const handleOpenAuth = (trackId?: string) => {
     if (trackId) setPreferredTrackId(trackId);
+    setAuthError('');
     setAuthModalOpen(true);
   };
 
   const handleGoogleSignIn = async () => {
     setAuthLoading(true);
+    setAuthError('');
     try {
       await signInWithPopup(auth, googleProvider);
       pushToast('Signed in with Google.', 'success');
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Google Sign-In cancelled.';
-      if (!msg.includes('popup-closed-by-user')) {
-        pushToast('Could not complete Google Sign-In. Please try again.', 'error');
+    } catch (err: unknown) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setAuthError('');
+      } else if (code === 'auth/popup-blocked') {
+        const msg =
+          'Your browser blocked the Google Sign-In popup. Please allow popups for this site or open the link directly in Chrome / Safari.';
+        setAuthError(msg);
+        pushToast(msg, 'error');
+      } else if (code === 'auth/unauthorized-domain') {
+        const host = window.location.hostname;
+        const msg = `This domain (${host}) is not authorized for Google Sign-In yet. Open the app from the authorized link or add this domain in Firebase Auth settings.`;
+        setAuthError(msg);
+        pushToast(msg, 'error');
+      } else if (code === 'auth/network-request-failed') {
+        const msg = 'Network error while connecting to Google. Check your internet connection and retry.';
+        setAuthError(msg);
+        pushToast(msg, 'error');
+      } else {
+        const msg =
+          'Could not complete Google Sign-In. If you opened this link inside WhatsApp or Messenger, tap "Open in Chrome / Safari" and try again.';
+        setAuthError(msg);
+        pushToast(msg, 'error');
       }
     } finally {
       setAuthLoading(false);
@@ -302,7 +328,7 @@ export default function App() {
       firebaseUser.email.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase() &&
       firebaseUser.emailVerified;
 
-    await createUserProfile({
+    const result = await createUserProfile({
       uid: firebaseUser.uid,
       email: firebaseUser.email,
       fullName: data.fullName,
@@ -316,7 +342,7 @@ export default function App() {
     setAuthModalOpen(false);
     setActiveView('dashboard');
     pushToast(
-      isBootstrap || settings.autoApproveNewUsers
+      result.autoApproved
         ? 'Welcome to DoTrack! Your personal workspace is unlocked.'
         : 'Registration submitted! Your workspace will unlock once approved.',
       'success',
@@ -657,7 +683,11 @@ export default function App() {
         initialTrackId={preferredTrackId}
         autoApproveNewUsers={settings.autoApproveNewUsers}
         authLoading={authLoading}
-        onClose={() => setAuthModalOpen(false)}
+        authError={authError}
+        onClose={() => {
+          setAuthError('');
+          setAuthModalOpen(false);
+        }}
         onGoogleSignIn={handleGoogleSignIn}
         onCompleteProfile={handleCompleteProfile}
         onSignOut={handleSignOut}
